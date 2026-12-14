@@ -30,7 +30,14 @@ Mã sinh viên: 2A202603612
 1. Hit rate hoà vốn Sonnet: **TTL 5m ≈ 20.8%**, **TTL 1h ≈ 51.3%** (Haiku: 21.7% và 52.6%). TTL 1 giờ (write 2×) chỉ đáng khi prefix được dùng lại thường xuyên trong 1 giờ nhưng khoảng cách giữa các lần gọi dài hơn 5 phút (làm cache 5m hết hạn, hit rate thấp), và hit rate với TTL 1h vượt ≈51%.
 2. Khi order ID đứng đầu, mọi request có prefix khác nhau từ token đầu tiên nên **không có phần chung** để khớp cache (mô phỏng: 2 hit / 8 miss, so với 9 hit / 1 miss). Nhưng breakpoint vẫn đặt sau tools, nên mỗi request vẫn **ghi cache với write premium 1.25×** cho 8,000 token chẳng bao giờ được đọc lại. Kết quả là đắt hơn cả không cache.
 3. Sau cache (hit 80%), $0.01004/request, trong đó output 500 token × $10/MTok = $0.005 ≈ **50% cost**. Đòn bẩy tiếp theo: giảm output (giới hạn độ dài, định dạng ngắn), chuyển bớt sang model rẻ hơn (cascade), hoặc Batch API (−50%) cho workload không cần realtime.
-4. (tuỳ chọn) Chưa làm.
+4. Đã chạy trên `llama-server` (llama.cpp build 12977, Qwen3-4B Q4_K_M, Metal, 1 slot, `cache_prompt=true`), prefix thu nhỏ còn ≈3,000 token cho nhanh. Gửi 10 request với cùng chuỗi order như `simulate_hits` (A1, B2, C3, A1, B2, D4, E5, F6, G7, H8), mỗi layout chạy trên server khởi động mới:
+
+   | Layout | Hit (tái dùng >50% prompt) | Token tái dùng | TTFT trung vị | TTFT request miss |
+   |---|---:|---:|---:|---:|
+   | Prefix ổn định trước | **9/10** | 89.5% | **126 ms** | ≈8,200 ms (chỉ request đầu) |
+   | Order ID lên đầu | **2/10** | 20.2% | **8,765 ms** | ≈8,300–8,950 ms |
+
+   Hit rate khớp mô phỏng (9/1 và 2/8). Với layout tốt, request hit chỉ tính lại 18 token mới (phần order + question) nên TTFT giảm ≈65 lần. Với order ID lên đầu, server chỉ tái dùng được 7 token đầu chung ("### order") nên gần như mọi request tính lại ≈3,017 token; chỉ hai request lặp lại order cũ (A1, B2) còn hit vì khớp trọn prompt, và TTFT ở các request đó rơi về 141–216 ms. Lưu ý: trên llama.cpp không có write premium như API Anthropic, nên cái giá ở đây là **latency (và tính toán)**, không phải tiền; thí nghiệm dùng một máy, một model nên con số chỉ mang tính tương đối.
 
 ## Bài 5 · Semantic-cache trap
 
